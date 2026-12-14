@@ -1,0 +1,41 @@
+name: Verify scheduled sales reports
+on:
+  push:
+    branches: ['verify/1803-sales-report-tests']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: ragleap
+          POSTGRES_PASSWORD: ragleap
+          POSTGRES_DB: ragleap_core_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://ragleap:ragleap@localhost:5432/ragleap_core_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - name: Install psql and dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          python -m pip install -r requirements.txt
+      - name: Apply schema
+        env:
+          PGPASSWORD: ragleap
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U ragleap -d ragleap_core_test -f db/schema.sql
+      - name: Run focused tests
+        run: python -m pytest -v tests/test_scheduled_sales.py tests/test_sales_analysis.py tests/test_report_templates.py tests/test_office_files.py tests/test_office_files_gate.py tests/test_proactive_triggers.py
